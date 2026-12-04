@@ -8,7 +8,10 @@ ENV NODE_ENV=production \
     PORT=8080 \
     DATA_DIR=/app/data
 
-COPY package.json server.mjs ./
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+
+COPY server.mjs ./
 COPY public ./public
 
 RUN mkdir -p /app/data && chown -R node:node /app

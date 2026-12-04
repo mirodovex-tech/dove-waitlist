@@ -2,11 +2,15 @@ import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import pg from 'pg';
+
+const { Pool } = pg;
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '0.0.0.0';
 const BASE_WAITLIST_COUNT = 5676;
 const ADMIN_KEY = (process.env.ADMIN_KEY || '').trim();
+const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
 
 const ROOT_DIR = resolve(import.meta.dirname ?? process.cwd());
 const PUBLIC_DIR = join(ROOT_DIR, 'public');
@@ -28,15 +32,29 @@ const MIME_TYPES = {
   '.ico': 'image/x-icon',
 };
 
-function loadState() {
+let pool = null;
+if (DATABASE_URL) {
+  const isInternal =
+    DATABASE_URL.includes('.svc.cluster.local') ||
+    DATABASE_URL.includes('localhost') ||
+    DATABASE_URL.includes('127.0.0.1') ||
+    DATABASE_URL.includes('sslmode=disable');
+  pool = new Pool({
+    connectionString: DATABASE_URL,
+    ssl: isInternal ? false : { rejectUnauthorized: false },
+    max: 10,
+  });
+}
+
+function loadFileState() {
   try {
     if (existsSync(DATA_FILE)) {
       const parsed = JSON.parse(readFileSync(DATA_FILE, 'utf8'));
       return {
         totalVisits: Number(parsed.totalVisits || 0),
         entries: Array.isArray(parsed.entries) ? parsed.entries : [],
-        countedSessions: Array.isArray(parsed.countedSessions) ? parsed.countedSessions.slice(-2000) : [],
-        refClickKeys: Array.isArray(parsed.refClickKeys) ? parsed.refClickKeys.slice(-5000) : [],
+        countedSessions: new Set(Array.isArray(parsed.countedSessions) ? parsed.countedSessions.slice(-5000) : []),
+        refClickKeys: new Set(Array.isArray(parsed.refClickKeys) ? parsed.refClickKeys.slice(-10000) : []),
       };
     }
   } catch {
@@ -45,16 +63,23 @@ function loadState() {
   return {
     totalVisits: 0,
     entries: [],
-    countedSessions: [],
-    refClickKeys: [],
+    countedSessions: new Set(),
+    refClickKeys: new Set(),
   };
 }
 
-const state = loadState();
+const state = {
+  totalVisits: 0,
+  entries: [],
+  countedSessions: new Set(),
+  refClickKeys: new Set(),
+};
+
 const activeSessions = new Map(); // sessionId -> lastSeenMs
 const sseClients = new Set();
 
-function persistState() {
+function persistFileState() {
+  if (pool) return;
   try {
     writeFileSync(
       DATA_FILE,
@@ -62,8 +87,8 @@ function persistState() {
         {
           totalVisits: state.totalVisits,
           entries: state.entries,
-          countedSessions: state.countedSessions.slice(-2000),
-          refClickKeys: state.refClickKeys.slice(-5000),
+          countedSessions: Array.from(state.countedSessions).slice(-5000),
+          refClickKeys: Array.from(state.refClickKeys).slice(-10000),
         },
         null,
         2,
@@ -72,6 +97,93 @@ function persistState() {
   } catch (err) {
     console.error('Failed to persist waitlist data:', err);
   }
+}
+
+async function initStorage() {
+  if (!pool) {
+    const loaded = loadFileState();
+    state.totalVisits = loaded.totalVisits;
+    state.entries = loaded.entries;
+    state.countedSessions = loaded.countedSessions;
+    state.refClickKeys = loaded.refClickKeys;
+    return;
+  }
+
+  await pool.query(`
+    CREATE SCHEMA IF NOT EXISTS waitlist;
+
+    CREATE TABLE IF NOT EXISTS waitlist.meta (
+      key TEXT PRIMARY KEY,
+      value_int BIGINT NOT NULL DEFAULT 0
+    );
+
+    INSERT INTO waitlist.meta (key, value_int)
+    VALUES ('total_visits', 0)
+    ON CONFLICT (key) DO NOTHING;
+
+    CREATE TABLE IF NOT EXISTS waitlist.sessions (
+      session_id TEXT PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS waitlist.ref_clicks (
+      click_key TEXT PRIMARY KEY,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS waitlist.entries (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      country TEXT NOT NULL DEFAULT '',
+      age INTEGER,
+      dream TEXT NOT NULL DEFAULT '',
+      code TEXT NOT NULL UNIQUE,
+      referred_by TEXT,
+      base_position INTEGER NOT NULL,
+      boost_spots INTEGER NOT NULL DEFAULT 0,
+      referrals_count INTEGER NOT NULL DEFAULT 0,
+      shares_count INTEGER NOT NULL DEFAULT 0,
+      share_channels JSONB NOT NULL DEFAULT '[]'::jsonb,
+      link_clicks INTEGER NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `);
+
+  const metaRes = await pool.query(`SELECT value_int FROM waitlist.meta WHERE key = 'total_visits'`);
+  state.totalVisits = Number(metaRes.rows[0]?.value_int || 0);
+
+  const sessRes = await pool.query(`SELECT session_id FROM waitlist.sessions`);
+  state.countedSessions = new Set(sessRes.rows.map((r) => r.session_id));
+
+  const clickRes = await pool.query(`SELECT click_key FROM waitlist.ref_clicks`);
+  state.refClickKeys = new Set(clickRes.rows.map((r) => r.click_key));
+
+  const entriesRes = await pool.query(`
+    SELECT id, name, email, country, age, dream, code, referred_by,
+           base_position, boost_spots, referrals_count, shares_count,
+           share_channels, link_clicks, created_at
+    FROM waitlist.entries
+    ORDER BY base_position ASC, created_at ASC
+  `);
+
+  state.entries = entriesRes.rows.map((r) => ({
+    id: r.id,
+    name: r.name,
+    email: r.email,
+    country: r.country || '',
+    age: r.age === null || r.age === undefined ? null : Number(r.age),
+    dream: r.dream || '',
+    code: r.code,
+    referredBy: r.referred_by || null,
+    basePosition: Number(r.base_position),
+    boostSpots: Number(r.boost_spots || 0),
+    referralsCount: Number(r.referrals_count || 0),
+    sharesCount: Number(r.shares_count || 0),
+    shareChannels: Array.isArray(r.share_channels) ? r.share_channels : [],
+    linkClicks: Number(r.link_clicks || 0),
+    createdAt: new Date(r.created_at).toISOString(),
+  }));
 }
 
 function pruneActiveSessions() {
@@ -100,6 +212,7 @@ function getStatsSnapshot() {
     totalWaiting: BASE_WAITLIST_COUNT + state.entries.length,
     activeVisitors: Math.max(1, activeSessions.size),
     totalVisits: state.totalVisits,
+    storageMode: pool ? 'postgres' : 'file',
     updatedAt: new Date().toISOString(),
   };
 }
@@ -202,7 +315,7 @@ function readJsonBody(req) {
     let body = '';
     req.on('data', (chunk) => {
       body += chunk;
-      if (body.length > 64_000) {
+      if (body.length > 256_000) {
         rejectBody(new Error('Request body too large'));
       }
     });
@@ -216,6 +329,155 @@ function readJsonBody(req) {
     });
     req.on('error', rejectBody);
   });
+}
+
+async function dbRecordVisit({ sessionId, refCode }) {
+  let countVisit = false;
+  let boostReferrer = null;
+
+  if (sessionId) {
+    activeSessions.set(sessionId, Date.now());
+    if (!state.countedSessions.has(sessionId)) {
+      state.countedSessions.add(sessionId);
+      state.totalVisits += 1;
+      countVisit = true;
+    }
+  } else {
+    state.totalVisits += 1;
+    countVisit = true;
+  }
+
+  if (refCode && sessionId) {
+    const clickKey = `${refCode}:${sessionId}`;
+    if (!state.refClickKeys.has(clickKey)) {
+      const referrer = state.entries.find((e) => e.code === refCode);
+      if (referrer) {
+        state.refClickKeys.add(clickKey);
+        referrer.linkClicks = Number(referrer.linkClicks || 0) + 1;
+        referrer.boostSpots = Number(referrer.boostSpots || 0) + 5;
+        boostReferrer = { clickKey, referrer };
+      }
+    }
+  }
+
+  if (pool && (countVisit || boostReferrer)) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      if (countVisit) {
+        if (sessionId) {
+          const ins = await client.query(
+            `INSERT INTO waitlist.sessions (session_id) VALUES ($1) ON CONFLICT DO NOTHING`,
+            [sessionId],
+          );
+          if (ins.rowCount > 0) {
+            await client.query(
+              `UPDATE waitlist.meta SET value_int = value_int + 1 WHERE key = 'total_visits'`,
+            );
+          }
+        } else {
+          await client.query(
+            `UPDATE waitlist.meta SET value_int = value_int + 1 WHERE key = 'total_visits'`,
+          );
+        }
+      }
+      if (boostReferrer) {
+        const insClick = await client.query(
+          `INSERT INTO waitlist.ref_clicks (click_key) VALUES ($1) ON CONFLICT DO NOTHING`,
+          [boostReferrer.clickKey],
+        );
+        if (insClick.rowCount > 0) {
+          await client.query(
+            `UPDATE waitlist.entries
+             SET link_clicks = link_clicks + 1, boost_spots = boost_spots + 5
+             WHERE code = $1`,
+            [boostReferrer.referrer.code],
+          );
+        }
+      }
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  } else if (countVisit || boostReferrer) {
+    persistFileState();
+  }
+}
+
+async function dbSaveNewEntry(entry, referrerCode) {
+  if (!pool) {
+    state.entries.push(entry);
+    persistFileState();
+    return entry;
+  }
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(
+      `INSERT INTO waitlist.entries (
+        id, name, email, country, age, dream, code, referred_by,
+        base_position, boost_spots, referrals_count, shares_count,
+        share_channels, link_clicks, created_at
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::jsonb,$14,$15)`,
+      [
+        entry.id,
+        entry.name,
+        entry.email,
+        entry.country,
+        entry.age,
+        entry.dream,
+        entry.code,
+        entry.referredBy,
+        entry.basePosition,
+        entry.boostSpots,
+        entry.referralsCount,
+        entry.sharesCount,
+        JSON.stringify(entry.shareChannels || []),
+        entry.linkClicks,
+        entry.createdAt,
+      ],
+    );
+
+    if (referrerCode) {
+      await client.query(
+        `UPDATE waitlist.entries
+         SET referrals_count = referrals_count + 1, boost_spots = boost_spots + 25
+         WHERE code = $1`,
+        [referrerCode],
+      );
+    }
+
+    await client.query('COMMIT');
+    state.entries.push(entry);
+    return entry;
+  } catch (err) {
+    await client.query('ROLLBACK');
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+async function dbSaveShare(entry) {
+  if (!pool) {
+    persistFileState();
+    return;
+  }
+  await pool.query(
+    `UPDATE waitlist.entries
+     SET shares_count = $1, boost_spots = $2, share_channels = $3::jsonb
+     WHERE code = $4`,
+    [
+      entry.sharesCount,
+      entry.boostSpots,
+      JSON.stringify(entry.shareChannels || []),
+      entry.code,
+    ],
+  );
 }
 
 const server = createServer(async (req, res) => {
@@ -265,34 +527,7 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const sessionId = String(body.sessionId || '').trim().slice(0, 80);
       const refCode = String(body.ref || '').trim().toUpperCase().slice(0, 32);
-      let changed = false;
-
-      if (sessionId) {
-        activeSessions.set(sessionId, Date.now());
-        if (!state.countedSessions.includes(sessionId)) {
-          state.countedSessions.push(sessionId);
-          state.totalVisits += 1;
-          changed = true;
-        }
-      } else {
-        state.totalVisits += 1;
-        changed = true;
-      }
-
-      if (refCode && sessionId) {
-        const clickKey = `${refCode}:${sessionId}`;
-        if (!state.refClickKeys.includes(clickKey)) {
-          const referrer = state.entries.find((e) => e.code === refCode);
-          if (referrer) {
-            state.refClickKeys.push(clickKey);
-            referrer.linkClicks = Number(referrer.linkClicks || 0) + 1;
-            referrer.boostSpots = Number(referrer.boostSpots || 0) + 5;
-            changed = true;
-          }
-        }
-      }
-
-      if (changed) persistState();
+      await dbRecordVisit({ sessionId, refCode });
       broadcastStats();
       return sendJson(res, 200, getStatsSnapshot());
     } catch (err) {
@@ -369,17 +604,18 @@ const server = createServer(async (req, res) => {
         createdAt: new Date().toISOString(),
       };
 
+      let referrerCode = null;
       if (refCode) {
         const referrer = state.entries.find((e) => e.code === refCode);
         if (referrer) {
           entry.referredBy = referrer.code;
           referrer.referralsCount = Number(referrer.referralsCount || 0) + 1;
           referrer.boostSpots = Number(referrer.boostSpots || 0) + 25;
+          referrerCode = referrer.code;
         }
       }
 
-      state.entries.push(entry);
-      persistState();
+      await dbSaveNewEntry(entry, referrerCode);
       broadcastStats();
 
       return sendJson(res, 201, {
@@ -412,7 +648,7 @@ const server = createServer(async (req, res) => {
         entry.boostSpots = Number(entry.boostSpots || 0) + boostedBy;
       }
 
-      persistState();
+      await dbSaveShare(entry);
       broadcastStats();
 
       return sendJson(res, 200, {
@@ -438,6 +674,45 @@ const server = createServer(async (req, res) => {
       total: entries.length,
       entries,
     });
+  }
+
+  if (req.method === 'POST' && pathname === '/api/admin/import') {
+    const auth = checkAdminAuth(req, url);
+    if (!auth.ok) {
+      return sendJson(res, auth.status, { error: auth.error });
+    }
+    try {
+      const body = await readJsonBody(req);
+      const list = Array.isArray(body.entries) ? body.entries : [];
+      let imported = 0;
+      for (const raw of list) {
+        const email = String(raw.email || '').trim().toLowerCase();
+        if (!email || state.entries.some((e) => e.email === email)) continue;
+        const entry = {
+          id: String(raw.id || randomBytes(8).toString('hex')),
+          name: String(raw.name || email.split('@')[0]).slice(0, 80),
+          email,
+          country: String(raw.country || '').slice(0, 80),
+          age: raw.age === null || raw.age === undefined ? null : Number(raw.age),
+          dream: String(raw.dream || '').slice(0, 280),
+          code: String(raw.code || makeCode()).toUpperCase(),
+          referredBy: raw.referredBy ? String(raw.referredBy).toUpperCase() : null,
+          basePosition: Number(raw.basePosition || BASE_WAITLIST_COUNT + state.entries.length + 1),
+          boostSpots: Number(raw.boostSpots || 0),
+          referralsCount: Number(raw.referralsCount || 0),
+          sharesCount: Number(raw.sharesCount || 0),
+          shareChannels: Array.isArray(raw.shareChannels) ? raw.shareChannels : [],
+          linkClicks: Number(raw.linkClicks || 0),
+          createdAt: raw.createdAt || new Date().toISOString(),
+        };
+        await dbSaveNewEntry(entry, null);
+        imported += 1;
+      }
+      broadcastStats();
+      return sendJson(res, 200, { imported, stats: getStatsSnapshot() });
+    } catch (err) {
+      return sendJson(res, 400, { error: err.message || 'Import failed' });
+    }
   }
 
   if (req.method === 'GET' && pathname === '/api/admin/export.csv') {
@@ -512,7 +787,6 @@ const server = createServer(async (req, res) => {
       return res.end(readFileSync(candidate));
     }
 
-    // Fallback SPA index.html
     const indexPath = join(PUBLIC_DIR, 'index.html');
     if (existsSync(indexPath)) {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
@@ -524,6 +798,13 @@ const server = createServer(async (req, res) => {
   sendJson(res, 404, { error: 'Not found' });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`Dove Waitlist running on http://${HOST}:${PORT}`);
-});
+initStorage()
+  .then(() => {
+    server.listen(PORT, HOST, () => {
+      console.log(`Dove Waitlist running on http://${HOST}:${PORT} (storage=${pool ? 'postgres' : 'file'})`);
+    });
+  })
+  .catch((err) => {
+    console.error('Failed to initialize waitlist storage:', err);
+    process.exit(1);
+  });
