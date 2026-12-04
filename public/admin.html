@@ -455,7 +455,7 @@
       <div class="panel">
         <div class="panel-bar">
           <div class="search-box">
-            <input id="searchInput" type="search" placeholder="Filter by name, email, goal, or referral code..." />
+            <input id="searchInput" type="search" placeholder="Filter by name, email, country, goal, or code..." />
           </div>
           <div class="bar-actions">
             <button id="sortBtn" type="button" class="btn btn-secondary">Sort: Rank</button>
@@ -471,6 +471,7 @@
               <tr>
                 <th>Rank</th>
                 <th>Registrant</th>
+                <th>Country &amp; Age</th>
                 <th>Goal / Dream</th>
                 <th>Code &amp; Referrer</th>
                 <th>Share Activity</th>
@@ -550,6 +551,8 @@
         return (
           (e.name || '').toLowerCase().includes(q) ||
           (e.email || '').toLowerCase().includes(q) ||
+          (e.country || '').toLowerCase().includes(q) ||
+          String(e.age ?? '').includes(q) ||
           (e.dream || '').toLowerCase().includes(q) ||
           (e.code || '').toLowerCase().includes(q) ||
           (e.referredBy || '').toLowerCase().includes(q)
@@ -575,12 +578,18 @@
           const boost = e.boostSpots > 0 ? `<div class="boost-pill">+${fmt.format(e.boostSpots)} spots</div>` : '';
           const refBy = e.referredBy ? `<div class="person-email">via <span class="mono">${esc(e.referredBy)}</span></div>` : '';
           const goal = e.dream ? esc(e.dream) : '<span style="color:#a3a3a3;">—</span>';
+          const countryText = e.country ? esc(e.country) : '<span style="color:#a3a3a3;">—</span>';
+          const ageText = e.age !== null && e.age !== undefined ? `Age ${esc(e.age)}` : '—';
           return `
             <tr>
               <td class="rank-cell">#${fmt.format(e.position)}${boost}</td>
               <td>
                 <div class="person-name">${esc(e.name)}</div>
                 <div class="person-email">${esc(e.email)}</div>
+              </td>
+              <td style="white-space:nowrap;">
+                <div class="person-name">${countryText}</div>
+                <div class="person-email">${ageText}</div>
               </td>
               <td class="goal-cell">${goal}</td>
               <td>

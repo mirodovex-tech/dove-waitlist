@@ -108,6 +108,8 @@ function sanitizeEntry(entry) {
   return {
     name: entry.name || 'Early Member',
     email: entry.email,
+    country: entry.country || '',
+    age: entry.age ?? null,
     code: entry.code,
     basePosition: entry.basePosition,
     position: getEffectivePosition(entry),
@@ -318,11 +320,20 @@ const server = createServer(async (req, res) => {
       const body = await readJsonBody(req);
       const email = String(body.email || '').trim().toLowerCase();
       const name = String(body.name || '').trim().slice(0, 80);
+      const country = String(body.country || '').trim().slice(0, 80);
+      const ageRaw = body.age === undefined || body.age === null ? '' : String(body.age).trim();
+      const ageNum = Number.parseInt(ageRaw, 10);
       const dream = String(body.dream || '').trim().slice(0, 280);
       const refCode = String(body.ref || '').trim().toUpperCase().slice(0, 32);
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         return sendJson(res, 400, { error: 'Please enter a valid email address.' });
+      }
+      if (!country) {
+        return sendJson(res, 400, { error: 'Please enter your country.' });
+      }
+      if (!ageRaw || !Number.isFinite(ageNum) || ageNum < 13 || ageNum > 120) {
+        return sendJson(res, 400, { error: 'Please enter a valid age (13–120).' });
       }
 
       const existing = state.entries.find((e) => e.email === email);
@@ -344,6 +355,8 @@ const server = createServer(async (req, res) => {
         id: randomBytes(8).toString('hex'),
         name: name || email.split('@')[0],
         email,
+        country,
+        age: ageNum,
         dream,
         code,
         referredBy: null,
@@ -441,6 +454,8 @@ const server = createServer(async (req, res) => {
       'Boost Spots',
       'Name',
       'Email',
+      'Country',
+      'Age',
       'Goal',
       'Referral Code',
       'Referred By',
@@ -456,6 +471,8 @@ const server = createServer(async (req, res) => {
         e.boostSpots,
         e.name,
         e.email,
+        e.country,
+        e.age ?? '',
         e.dream,
         e.code,
         e.referredBy || '',

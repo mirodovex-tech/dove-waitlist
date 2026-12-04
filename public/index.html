@@ -306,6 +306,18 @@
         margin-top: 2px;
       }
 
+      .uiverse-cheetah-row {
+        display: grid;
+        grid-template-columns: 1.45fr 0.75fr;
+        gap: 10px;
+      }
+
+      @media (max-width: 480px) {
+        .uiverse-cheetah-row {
+          grid-template-columns: 1fr;
+        }
+      }
+
       .uiverse-cheetah-label-col > label {
         color: #151717;
         font-weight: 600;
@@ -881,6 +893,51 @@
                 </div>
               </div>
 
+              <div class="uiverse-cheetah-row">
+                <div class="uiverse-cheetah-label-col">
+                  <label for="wl-country">Country</label>
+                  <div class="uiverse-cheetah-input-wrap">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#151717" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10" />
+                      <path d="M2 12h20" />
+                      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                    </svg>
+                    <input id="wl-country" type="text" list="country-list" class="uiverse-cheetah-input" placeholder="Country" required autocomplete="country-name" maxlength="80" />
+                    <datalist id="country-list">
+                      <option value="United States"></option>
+                      <option value="United Kingdom"></option>
+                      <option value="Canada"></option>
+                      <option value="Zambia"></option>
+                      <option value="South Africa"></option>
+                      <option value="Nigeria"></option>
+                      <option value="Kenya"></option>
+                      <option value="Ghana"></option>
+                      <option value="India"></option>
+                      <option value="Germany"></option>
+                      <option value="France"></option>
+                      <option value="Australia"></option>
+                      <option value="Brazil"></option>
+                      <option value="Japan"></option>
+                      <option value="Singapore"></option>
+                      <option value="United Arab Emirates"></option>
+                    </datalist>
+                  </div>
+                </div>
+
+                <div class="uiverse-cheetah-label-col">
+                  <label for="wl-age">Age</label>
+                  <div class="uiverse-cheetah-input-wrap">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#151717" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="3" y="4" width="18" height="18" rx="2" ry="2" />
+                      <line x1="16" y1="2" x2="16" y2="6" />
+                      <line x1="8" y1="2" x2="8" y2="6" />
+                      <line x1="3" y1="10" x2="21" y2="10" />
+                    </svg>
+                    <input id="wl-age" type="number" min="13" max="120" step="1" class="uiverse-cheetah-input" placeholder="Age" required />
+                  </div>
+                </div>
+              </div>
+
               <div class="uiverse-cheetah-label-col">
                 <label for="wl-dream">Your #1 Goal (Optional)</label>
                 <div class="uiverse-cheetah-input-wrap">
@@ -1121,6 +1178,8 @@
           waitlistForm: document.getElementById('waitlistForm'),
           nameInput: document.getElementById('wl-name'),
           emailInput: document.getElementById('wl-email'),
+          countryInput: document.getElementById('wl-country'),
+          ageInput: document.getElementById('wl-age'),
           dreamInput: document.getElementById('wl-dream'),
           joinSubmitBtn: document.getElementById('joinSubmitBtn'),
           formFeedback: document.getElementById('formFeedback'),
@@ -1220,6 +1279,9 @@
           e.preventDefault();
           const name = els.nameInput.value.trim();
           const email = els.emailInput.value.trim();
+          const country = els.countryInput.value.trim();
+          const ageRaw = els.ageInput.value.trim();
+          const ageNum = Number.parseInt(ageRaw, 10);
           const dream = els.dreamInput.value.trim();
 
           els.formFeedback.className = 'form-feedback';
@@ -1229,6 +1291,20 @@
             els.formFeedback.className = 'form-feedback error';
             els.formFeedback.textContent = 'Please enter your email address to join.';
             els.emailInput.focus();
+            return;
+          }
+
+          if (!country) {
+            els.formFeedback.className = 'form-feedback error';
+            els.formFeedback.textContent = 'Please enter your country.';
+            els.countryInput.focus();
+            return;
+          }
+
+          if (!ageRaw || !Number.isFinite(ageNum) || ageNum < 13 || ageNum > 120) {
+            els.formFeedback.className = 'form-feedback error';
+            els.formFeedback.textContent = 'Please enter a valid age (13–120).';
+            els.ageInput.focus();
             return;
           }
 
@@ -1242,6 +1318,8 @@
               body: JSON.stringify({
                 name,
                 email,
+                country,
+                age: ageNum,
                 dream,
                 ref: getStoredRef(),
               }),
