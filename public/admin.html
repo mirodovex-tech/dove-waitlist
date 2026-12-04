@@ -1,0 +1,672 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dove · Waitlist Registrations Admin</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #f7f7f8;
+      --card: #ffffff;
+      --ink: #151717;
+      --muted: #737373;
+      --subtle: #a3a3a3;
+      --border: #ecedec;
+      --border-strong: #d4d4d8;
+      --shadow-card: 0 24px 60px rgba(0, 0, 0, 0.08), 0 2px 10px rgba(0, 0, 0, 0.03);
+      --radius-lg: 22px;
+      --radius-md: 12px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--surface);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    a { color: inherit; text-decoration: none; }
+
+    .container {
+      width: 100%;
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(255, 255, 255, 0.92);
+      backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .topbar-inner {
+      height: 68px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .brand-tag {
+      font-size: 12px;
+      color: var(--muted);
+      font-weight: 500;
+      border-left: 1px solid var(--border-strong);
+      padding-left: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      height: 40px;
+      padding: 0 16px;
+      border-radius: 10px;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .btn-primary {
+      background: var(--ink);
+      color: #ffffff;
+      border: 1px solid var(--ink);
+    }
+    .btn-primary:hover { background: #262929; }
+
+    .btn-secondary {
+      background: #ffffff;
+      color: var(--ink);
+      border: 1px solid var(--border-strong);
+    }
+    .btn-secondary:hover { background: #f4f4f5; }
+
+    /* Auth gate */
+    .gate-wrap {
+      min-height: calc(100vh - 68px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 20px;
+    }
+
+    .gate-card {
+      width: 100%;
+      max-width: 420px;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 30px;
+      box-shadow: var(--shadow-card);
+    }
+
+    .gate-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .gate-head h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .gate-head p {
+      margin: 2px 0 0;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .field-label {
+      display: block;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+
+    .input-shell {
+      border: 1.5px solid #ecedec;
+      border-radius: 10px;
+      height: 48px;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      background: #ffffff;
+      transition: border-color 0.15s ease;
+    }
+
+    .input-shell:focus-within {
+      border-color: var(--ink);
+    }
+
+    .input-shell input {
+      width: 100%;
+      border: none;
+      outline: none;
+      font-family: inherit;
+      font-size: 14px;
+      color: var(--ink);
+      background: transparent;
+    }
+
+    .gate-submit {
+      width: 100%;
+      height: 48px;
+      margin-top: 16px;
+      font-size: 14px;
+    }
+
+    .error-msg {
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 13px;
+      background: #fef2f2;
+      color: #7f1d1d;
+      border: 1px solid #fecaca;
+      display: none;
+    }
+    .error-msg.visible { display: block; }
+
+    /* Dashboard */
+    .dash {
+      display: none;
+      padding: 32px 0 64px;
+    }
+    .dash.visible { display: block; }
+
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 24px;
+    }
+
+    .stat-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+
+    .stat-label {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+    }
+
+    .stat-val {
+      margin-top: 8px;
+      font-size: 30px;
+      font-weight: 800;
+      letter-spacing: -0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stat-sub {
+      margin-top: 4px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .panel {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.04);
+    }
+
+    .panel-bar {
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .search-box {
+      flex: 1 1 280px;
+      max-width: 420px;
+      height: 40px;
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      background: var(--surface);
+    }
+
+    .search-box input {
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      font-family: inherit;
+      font-size: 13px;
+      color: var(--ink);
+    }
+
+    .bar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .table-wrap {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+      font-size: 13px;
+    }
+
+    th {
+      padding: 12px 16px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+      background: #fafafa;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+
+    td {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fafafa; }
+
+    .rank-cell {
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .boost-pill {
+      display: inline-block;
+      margin-top: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: #ffffff;
+    }
+
+    .person-name { font-weight: 600; color: var(--ink); }
+    .person-email { color: var(--muted); font-size: 12px; margin-top: 2px; word-break: break-all; }
+
+    .goal-cell {
+      max-width: 280px;
+      color: #27272a;
+      line-height: 1.45;
+    }
+
+    .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      background: var(--surface);
+      padding: 2px 6px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      display: inline-block;
+    }
+
+    .empty-state {
+      padding: 56px 24px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    @media (max-width: 860px) {
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 520px) {
+      .stats-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="32" height="32" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect width="100" height="100" rx="22" fill="#09090b" />
+            <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+            <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+            <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+            <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+            <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+            <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+            <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+            <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+          </svg>
+        </span>
+        <span class="brand-name">Dove</span>
+        <span class="brand-tag">Waitlist Registrations</span>
+      </div>
+      <a class="btn btn-secondary" href="/">Back to Waitlist</a>
+    </div>
+  </header>
+
+  <main>
+    <section id="gateSection" class="gate-wrap">
+      <form id="unlockForm" class="gate-card">
+        <div class="gate-head">
+          <span class="brand-mark" aria-hidden="true">
+            <svg width="34" height="34" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="100" height="100" rx="22" fill="#09090b" />
+              <path d="M51.1489 24.4773C51.6766 23.8168 52.6601 24.0846 53.0355 24.843C54.9963 28.8037 54.4426 36.1355 52.3408 42.3413C66.9686 35.1583 84.1003 33.8342 74.0837 52.008C74.0005 52.159 73.7976 52.1965 73.6799 52.0715C73.2836 51.6512 72.1869 50.6914 70.6634 50.7037C70.6383 50.7044 70.619 50.7276 70.6256 50.7523C71.1169 52.6331 73.6352 57.5236 69.2995 57.2072C69.2591 57.2039 69.2229 57.2329 69.2179 57.2725C68.6746 61.4827 65.5653 60.4713 64.9609 61.5197C63.5916 63.8965 61.3679 63.6119 60.8693 64.4557C58.6598 68.1912 50.9467 74.4793 40.3712 74.4998C31.9589 74.5162 28.8842 71.1589 26.8672 68.2571C23.4316 63.3119 23.3853 56.3401 25.439 48.2991C27.4926 40.2581 26.7667 36.7376 26.1765 34.9163C25.9255 34.1404 26.674 33.2494 27.4846 33.3461C34.262 34.1558 37.9896 42.1187 38.7024 44.3652C38.7582 44.5413 38.9837 44.6024 39.1155 44.4728C41.8027 41.8404 48.8763 27.3212 51.1489 24.4773ZM73.8482 48.8675C72.9901 47.4561 71.9087 46.8195 70.6499 47.2782C70.619 47.2896 70.6085 47.3278 70.6295 47.3532C70.8226 47.5881 71.2133 48.133 71.4044 48.8235C71.4106 48.846 71.4307 48.8622 71.454 48.8632C72.2738 48.9001 73.1183 48.9693 73.7991 48.9432C73.8439 48.9415 73.8712 48.9056 73.8482 48.8675ZM69.0853 50.6801C69.0861 50.6537 69.066 50.6313 69.0397 50.6291C67.4417 50.4912 66.2244 51.7876 66.5267 52.8935C66.8548 54.0933 67.6249 54.3748 68.7117 53.7586C68.9383 53.6301 69.0825 53.3935 69.0928 53.1335C69.1116 52.6687 69.0518 51.6301 69.0853 50.6801ZM67.3596 47.2693C67.3455 47.2414 67.3087 47.2356 67.2877 47.2589C65.6238 49.124 62.668 51.1489 60.0369 51.2016C60.0176 51.202 60.0005 51.2143 59.9942 51.2325C59.9611 51.3264 59.8981 51.5453 60.0088 51.7186C60.021 51.7377 60.0448 51.7453 60.0665 51.7392C60.5382 51.6064 62.2768 51.0706 64.1506 50.0929C66.4709 48.8825 67.1526 47.7438 67.3586 47.3088C67.3676 47.2966 67.367 47.2839 67.3596 47.2693Z" fill="white" />
+            </svg>
+          </span>
+          <div>
+            <h1>Admin Access</h1>
+            <p>View registered waitlist members &amp; export CSV</p>
+          </div>
+        </div>
+        <label class="field-label" for="adminKeyInput">Admin Key</label>
+        <div class="input-shell">
+          <input id="adminKeyInput" type="password" placeholder="Enter your ADMIN_KEY" autocomplete="current-password" required />
+        </div>
+        <button id="unlockBtn" type="submit" class="btn btn-primary gate-submit">Unlock Registrations</button>
+        <div id="gateError" class="error-msg" role="alert"></div>
+      </form>
+    </section>
+
+    <section id="dashSection" class="container dash">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Waiting</div>
+          <div class="stat-val" id="dTotalWaiting">5,676</div>
+          <div class="stat-sub">5,676 baseline + new signups</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">New Signups</div>
+          <div class="stat-val" id="dRegistered">0</div>
+          <div class="stat-sub">Stored in waitlist database</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Live Visitors Now</div>
+          <div class="stat-val" id="dActiveVisitors">1</div>
+          <div class="stat-sub">Active sessions on site</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Site Visits Tracked</div>
+          <div class="stat-val" id="dTotalVisits">0</div>
+          <div class="stat-sub">Unique sessions recorded</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-bar">
+          <div class="search-box">
+            <input id="searchInput" type="search" placeholder="Filter by name, email, goal, or referral code..." />
+          </div>
+          <div class="bar-actions">
+            <button id="sortBtn" type="button" class="btn btn-secondary">Sort: Rank</button>
+            <button id="refreshBtn" type="button" class="btn btn-secondary">Refresh</button>
+            <button id="exportBtn" type="button" class="btn btn-primary">Export CSV</button>
+            <button id="lockBtn" type="button" class="btn btn-secondary">Lock</button>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Registrant</th>
+                <th>Goal / Dream</th>
+                <th>Code &amp; Referrer</th>
+                <th>Share Activity</th>
+                <th>Joined</th>
+              </tr>
+            </thead>
+            <tbody id="entriesBody"></tbody>
+          </table>
+        </div>
+        <div id="emptyState" class="empty-state" style="display:none;">
+          No matching registrations yet. New signups from the waiting list appear here immediately.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const fmt = new Intl.NumberFormat('en-US');
+    const KEY_STORAGE = 'dove_waitlist_admin_key';
+
+    const gateSection = document.getElementById('gateSection');
+    const dashSection = document.getElementById('dashSection');
+    const unlockForm = document.getElementById('unlockForm');
+    const adminKeyInput = document.getElementById('adminKeyInput');
+    const gateError = document.getElementById('gateError');
+
+    const dTotalWaiting = document.getElementById('dTotalWaiting');
+    const dRegistered = document.getElementById('dRegistered');
+    const dActiveVisitors = document.getElementById('dActiveVisitors');
+    const dTotalVisits = document.getElementById('dTotalVisits');
+
+    const searchInput = document.getElementById('searchInput');
+    const sortBtn = document.getElementById('sortBtn');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const exportBtn = document.getElementById('exportBtn');
+    const lockBtn = document.getElementById('lockBtn');
+    const entriesBody = document.getElementById('entriesBody');
+    const emptyState = document.getElementById('emptyState');
+
+    let adminKey = sessionStorage.getItem(KEY_STORAGE) || '';
+    let allEntries = [];
+    let sortMode = 'rank'; // 'rank' | 'newest'
+
+    function esc(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatDate(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return iso;
+      return d.toLocaleString(undefined, {
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    }
+
+    function applyStats(stats) {
+      if (!stats) return;
+      dTotalWaiting.textContent = fmt.format(stats.totalWaiting ?? 5676);
+      dRegistered.textContent = fmt.format(stats.registeredCount ?? 0);
+      dActiveVisitors.textContent = fmt.format(stats.activeVisitors ?? 1);
+      dTotalVisits.textContent = fmt.format(stats.totalVisits ?? 0);
+    }
+
+    function renderRows() {
+      const q = searchInput.value.trim().toLowerCase();
+      let list = allEntries.filter((e) => {
+        if (!q) return true;
+        return (
+          (e.name || '').toLowerCase().includes(q) ||
+          (e.email || '').toLowerCase().includes(q) ||
+          (e.dream || '').toLowerCase().includes(q) ||
+          (e.code || '').toLowerCase().includes(q) ||
+          (e.referredBy || '').toLowerCase().includes(q)
+        );
+      });
+
+      list = [...list].sort((a, b) => {
+        if (sortMode === 'newest') {
+          return String(b.createdAt).localeCompare(String(a.createdAt));
+        }
+        return a.position - b.position || String(b.createdAt).localeCompare(String(a.createdAt));
+      });
+
+      if (list.length === 0) {
+        entriesBody.innerHTML = '';
+        emptyState.style.display = 'block';
+        return;
+      }
+
+      emptyState.style.display = 'none';
+      entriesBody.innerHTML = list
+        .map((e) => {
+          const boost = e.boostSpots > 0 ? `<div class="boost-pill">+${fmt.format(e.boostSpots)} spots</div>` : '';
+          const refBy = e.referredBy ? `<div class="person-email">via <span class="mono">${esc(e.referredBy)}</span></div>` : '';
+          const goal = e.dream ? esc(e.dream) : '<span style="color:#a3a3a3;">—</span>';
+          return `
+            <tr>
+              <td class="rank-cell">#${fmt.format(e.position)}${boost}</td>
+              <td>
+                <div class="person-name">${esc(e.name)}</div>
+                <div class="person-email">${esc(e.email)}</div>
+              </td>
+              <td class="goal-cell">${goal}</td>
+              <td>
+                <span class="mono">${esc(e.code)}</span>
+                ${refBy}
+              </td>
+              <td>
+                <div>${fmt.format(e.referralsCount)} referrals · ${fmt.format(e.linkClicks)} clicks</div>
+                <div class="person-email">${fmt.format(e.sharesCount)} share actions</div>
+              </td>
+              <td style="white-space:nowrap;color:#52525b;">${esc(formatDate(e.createdAt))}</td>
+            </tr>
+          `;
+        })
+        .join('');
+    }
+
+    async function loadEntries(keyToUse) {
+      gateError.classList.remove('visible');
+      const res = await fetch('/api/admin/entries', {
+        headers: { 'x-admin-key': keyToUse },
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Authentication failed');
+      }
+      adminKey = keyToUse;
+      sessionStorage.setItem(KEY_STORAGE, adminKey);
+      allEntries = Array.isArray(data.entries) ? data.entries : [];
+      applyStats(data.stats);
+      gateSection.style.display = 'none';
+      dashSection.classList.add('visible');
+      renderRows();
+    }
+
+    unlockForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const key = adminKeyInput.value.trim();
+      if (!key) return;
+      try {
+        await loadEntries(key);
+      } catch (err) {
+        gateError.textContent = err.message;
+        gateError.classList.add('visible');
+      }
+    });
+
+    searchInput.addEventListener('input', renderRows);
+    sortBtn.addEventListener('click', () => {
+      sortMode = sortMode === 'rank' ? 'newest' : 'rank';
+      sortBtn.textContent = sortMode === 'rank' ? 'Sort: Rank' : 'Sort: Newest';
+      renderRows();
+    });
+
+    refreshBtn.addEventListener('click', () => {
+      if (adminKey) loadEntries(adminKey).catch(() => {});
+    });
+
+    exportBtn.addEventListener('click', () => {
+      if (!adminKey) return;
+      window.location.href = `/api/admin/export.csv?key=${encodeURIComponent(adminKey)}`;
+    });
+
+    lockBtn.addEventListener('click', () => {
+      adminKey = '';
+      sessionStorage.removeItem(KEY_STORAGE);
+      adminKeyInput.value = '';
+      dashSection.classList.remove('visible');
+      gateSection.style.display = 'flex';
+    });
+
+    // Live SSE stat updates while unlocked
+    const es = new EventSource('/api/stream');
+    es.addEventListener('stats', (ev) => {
+      try {
+        const stats = JSON.parse(ev.data);
+        applyStats(stats);
+      } catch {}
+    });
+
+    if (adminKey) {
+      loadEntries(adminKey).catch(() => {
+        sessionStorage.removeItem(KEY_STORAGE);
+        adminKey = '';
+      });
+    }
+  </script>
+</body>
+</html>

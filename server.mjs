@@ -1,11 +1,12 @@
 import { createServer } from 'node:http';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 
 const PORT = Number(process.env.PORT || 8080);
 const HOST = process.env.HOST || '0.0.0.0';
 const BASE_WAITLIST_COUNT = 5676;
+const ADMIN_KEY = (process.env.ADMIN_KEY || '').trim();
 
 const ROOT_DIR = resolve(import.meta.dirname ?? process.cwd());
 const PUBLIC_DIR = join(ROOT_DIR, 'public');
@@ -116,6 +117,47 @@ function sanitizeEntry(entry) {
     linkClicks: Number(entry.linkClicks || 0),
     createdAt: entry.createdAt,
   };
+}
+
+function sanitizeAdminEntry(entry) {
+  return {
+    ...sanitizeEntry(entry),
+    dream: entry.dream || '',
+    referredBy: entry.referredBy || null,
+    shareChannels: Array.isArray(entry.shareChannels) ? entry.shareChannels : [],
+  };
+}
+
+function checkAdminAuth(req, url) {
+  if (!ADMIN_KEY) {
+    return {
+      ok: false,
+      status: 503,
+      error: 'ADMIN_KEY environment variable is not configured on this server.',
+    };
+  }
+  const authHeader = String(req.headers.authorization || '');
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+  const headerKey = String(req.headers['x-admin-key'] || '').trim();
+  const queryKey = String(url.searchParams.get('key') || '').trim();
+  const provided = bearer || headerKey || queryKey;
+  if (!provided) {
+    return { ok: false, status: 401, error: 'Admin key required.' };
+  }
+  const a = createHash('sha256').update(provided).digest();
+  const b = createHash('sha256').update(ADMIN_KEY).digest();
+  if (!timingSafeEqual(a, b)) {
+    return { ok: false, status: 401, error: 'Invalid admin key.' };
+  }
+  return { ok: true };
+}
+
+function csvCell(value) {
+  const str = String(value ?? '');
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
 }
 
 function broadcastStats() {
@@ -370,9 +412,78 @@ const server = createServer(async (req, res) => {
     }
   }
 
+  if (req.method === 'GET' && pathname === '/api/admin/entries') {
+    const auth = checkAdminAuth(req, url);
+    if (!auth.ok) {
+      return sendJson(res, auth.status, { error: auth.error });
+    }
+    const entries = state.entries
+      .map(sanitizeAdminEntry)
+      .sort((a, b) => a.position - b.position || b.createdAt.localeCompare(a.createdAt));
+    return sendJson(res, 200, {
+      stats: getStatsSnapshot(),
+      total: entries.length,
+      entries,
+    });
+  }
+
+  if (req.method === 'GET' && pathname === '/api/admin/export.csv') {
+    const auth = checkAdminAuth(req, url);
+    if (!auth.ok) {
+      return sendJson(res, auth.status, { error: auth.error });
+    }
+    const entries = state.entries
+      .map(sanitizeAdminEntry)
+      .sort((a, b) => a.position - b.position || b.createdAt.localeCompare(a.createdAt));
+    const header = [
+      'Position',
+      'Base Position',
+      'Boost Spots',
+      'Name',
+      'Email',
+      'Goal',
+      'Referral Code',
+      'Referred By',
+      'Referrals',
+      'Link Clicks',
+      'Shares',
+      'Joined At',
+    ].join(',');
+    const rows = entries.map((e) =>
+      [
+        e.position,
+        e.basePosition,
+        e.boostSpots,
+        e.name,
+        e.email,
+        e.dream,
+        e.code,
+        e.referredBy || '',
+        e.referralsCount,
+        e.linkClicks,
+        e.sharesCount,
+        e.createdAt,
+      ]
+        .map(csvCell)
+        .join(','),
+    );
+    const csv = [header, ...rows].join('\r\n');
+    res.writeHead(200, {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': 'attachment; filename="dove-waitlist-registrations.csv"',
+      'Cache-Control': 'no-store',
+    });
+    return res.end(csv);
+  }
+
   // Static files
   if (req.method === 'GET' || req.method === 'HEAD') {
-    const cleanRel = pathname === '/' ? '/index.html' : pathname;
+    const cleanRel =
+      pathname === '/'
+        ? '/index.html'
+        : pathname === '/admin' || pathname === '/admin/'
+          ? '/admin.html'
+          : pathname;
     const candidate = resolve(join(PUBLIC_DIR, cleanRel));
     if (candidate.startsWith(PUBLIC_DIR) && existsSync(candidate)) {
       const ext = extname(candidate).toLowerCase();

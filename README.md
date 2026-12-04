@@ -1,12 +1,15 @@
-# Dove Waitlist
+# Dove (Mirodove) Waitlist
 
-Monochrome live waiting list site for **Dove (Mirodove)** featuring:
-- **Join Waitlist** card matching the Dove app sign-in design
-- **Live Waiting Count** starting at **5,676** and incrementing in real time as people register
-- **Live Site Visitor Tracking** (active visitors online right now + total visits via SSE)
-- **Share & Climb Referral Boost** where sharing your link and referring friends moves your rank higher up the waitlist
+Standalone monochrome waiting list website built for **Dove / Mirodove**, designed to match the app's light-mode black-and-white aesthetic and deploy cleanly on **Sevalla**.
 
-## Deploy on Sevalla
-1. Push this folder (`dove-waitlist`) to a GitHub repository.
-2. In **Sevalla** (`https://app.sevalla.com`), create an **Application** pointing to that repository (`Dockerfile` build, port `8080`).
-3. Optional: attach a persistent volume at `/app/data` to preserve registrations across container redeploys.
+## Features
+- **Exact Dove Branding & Form UI**: Uses Dove's SVG mark and `bad-cheetah-74`-styled **Join Waitlist** card.
+- **Live Telemetry**: Starts at **5,676** people waiting and live-streams site visitors, total visits, and new registrations via Server-Sent Events (`/api/stream`).
+- **Real Referral & Share Climbing**: Every share channel (`+5`), unique referral link click (`+5`), and referred signup (`+25`) genuinely moves the member higher up the waitlist (`max(1, basePosition - boostSpots)`).
+- **Private Admin Dashboard (`/admin`)**: Protected by `ADMIN_KEY`, showing all registered users, goals, referral stats, live search/sorting, and one-click CSV export (`/api/admin/export.csv`).
+
+## Environment Variables
+- `PORT` (default `8080`)
+- `HOST` (default `0.0.0.0`)
+- `DATA_DIR` (default `./data`; mount a persistent disk at `/app/data` on Sevalla)
+- `ADMIN_KEY` (required to unlock `/admin` and `/api/admin/*`)
