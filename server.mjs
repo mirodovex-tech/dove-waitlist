@@ -572,14 +572,19 @@ function getEffectivePosition(entry) {
 function getStatsSnapshot() {
   pruneActiveSessions();
   return {
-    baseWaitlistCount: BASE_WAITLIST_COUNT,
-    registeredCount: state.entries.length,
     totalWaiting: BASE_WAITLIST_COUNT + state.entries.length,
     activeVisitors: Math.max(1, activeSessions.size),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+function getAdminStatsSnapshot() {
+  return {
+    ...getStatsSnapshot(),
+    registeredCount: state.entries.length,
     totalVisits: state.totalVisits,
     storageMode: pool ? 'postgres' : 'file',
     encryptionAtRest: 'aes-256-gcm',
-    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -1295,7 +1300,7 @@ const server = createServer(async (req, res) => {
       .map(sanitizeAdminEntry)
       .sort((a, b) => a.position - b.position || b.createdAt.localeCompare(a.createdAt));
     return sendJson(req, res, 200, {
-      stats: getStatsSnapshot(),
+      stats: getAdminStatsSnapshot(),
       total: entries.length,
       entries,
     });

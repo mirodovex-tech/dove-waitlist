@@ -504,7 +504,7 @@
 
       .stats-grid {
         display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 16px;
       }
 
@@ -1023,7 +1023,6 @@
               <div id="formFeedback" class="form-feedback" role="status" aria-live="polite"></div>
             </form>
 
-            <!-- Exact Callout Below Form Starting at 5,676 -->
             <div class="waitlist-below-callout">
               <strong id="calloutWaitingCount">5,676</strong> people are already waiting — join the waiting list now.
             </div>
@@ -1040,7 +1039,7 @@
               <span>LIVE</span>
             </div>
             <div id="statTotalWaiting" class="stat-value">5,676</div>
-            <div class="stat-note">Starts at 5,676 and updates live on every registration</div>
+            <div class="stat-note">Updates live on every registration</div>
           </div>
 
           <div class="stat-card">
@@ -1050,15 +1049,6 @@
             </div>
             <div id="statActiveVisitors" class="stat-value">1</div>
             <div class="stat-note">People viewing this waiting list right now</div>
-          </div>
-
-          <div class="stat-card">
-            <div class="stat-label">
-              <span>Site Visits Tracked</span>
-              <span>REAL-TIME</span>
-            </div>
-            <div id="statTotalVisits" class="stat-value">1</div>
-            <div class="stat-note">Live visits recorded from launch</div>
           </div>
         </div>
       </section>
@@ -1244,7 +1234,6 @@
           calloutWaitingCount: document.getElementById('calloutWaitingCount'),
           statTotalWaiting: document.getElementById('statTotalWaiting'),
           statActiveVisitors: document.getElementById('statActiveVisitors'),
-          statTotalVisits: document.getElementById('statTotalVisits'),
           waitlistForm: document.getElementById('waitlistForm'),
           nameInput: document.getElementById('wl-name'),
           emailInput: document.getElementById('wl-email'),
@@ -1275,7 +1264,6 @@
           els.statTotalWaiting.textContent = fmtNum(stats.totalWaiting);
           els.statActiveVisitors.textContent = fmtNum(stats.activeVisitors);
           els.navLiveVisitors.textContent = fmtNum(stats.activeVisitors);
-          els.statTotalVisits.textContent = fmtNum(stats.totalVisits);
         }
 
         function buildShareUrl(code) {

@@ -432,8 +432,8 @@
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-label">Total Waiting</div>
-          <div class="stat-val" id="dTotalWaiting">5,676</div>
-          <div class="stat-sub">5,676 baseline + new signups</div>
+          <div class="stat-val" id="dTotalWaiting">—</div>
+          <div class="stat-sub">Live waitlist count</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">New Signups</div>
@@ -537,10 +537,10 @@
 
     function applyStats(stats) {
       if (!stats) return;
-      dTotalWaiting.textContent = fmt.format(stats.totalWaiting ?? 5676);
-      dRegistered.textContent = fmt.format(stats.registeredCount ?? 0);
-      dActiveVisitors.textContent = fmt.format(stats.activeVisitors ?? 1);
-      dTotalVisits.textContent = fmt.format(stats.totalVisits ?? 0);
+      if (stats.totalWaiting !== undefined) dTotalWaiting.textContent = fmt.format(stats.totalWaiting);
+      if (stats.registeredCount !== undefined) dRegistered.textContent = fmt.format(stats.registeredCount);
+      if (stats.activeVisitors !== undefined) dActiveVisitors.textContent = fmt.format(stats.activeVisitors);
+      if (stats.totalVisits !== undefined) dTotalVisits.textContent = fmt.format(stats.totalVisits);
     }
 
     function renderRows() {
