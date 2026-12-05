@@ -490,7 +490,6 @@
 
   <script>
     const fmt = new Intl.NumberFormat('en-US');
-    const KEY_STORAGE = 'dove_waitlist_admin_key';
 
     const gateSection = document.getElementById('gateSection');
     const dashSection = document.getElementById('dashSection');
@@ -511,7 +510,7 @@
     const entriesBody = document.getElementById('entriesBody');
     const emptyState = document.getElementById('emptyState');
 
-    let adminKey = sessionStorage.getItem(KEY_STORAGE) || '';
+    let isUnlocked = false;
     let allEntries = [];
     let sortMode = 'rank'; // 'rank' | 'newest'
 
@@ -567,57 +566,105 @@
       });
 
       if (list.length === 0) {
-        entriesBody.innerHTML = '';
+        entriesBody.replaceChildren();
         emptyState.style.display = 'block';
         return;
       }
 
       emptyState.style.display = 'none';
-      entriesBody.innerHTML = list
-        .map((e) => {
-          const boost = e.boostSpots > 0 ? `<div class="boost-pill">+${fmt.format(e.boostSpots)} spots</div>` : '';
-          const refBy = e.referredBy ? `<div class="person-email">via <span class="mono">${esc(e.referredBy)}</span></div>` : '';
-          const goal = e.dream ? esc(e.dream) : '<span style="color:#a3a3a3;">—</span>';
-          const countryText = e.country ? esc(e.country) : '<span style="color:#a3a3a3;">—</span>';
-          const ageText = e.age !== null && e.age !== undefined ? `Age ${esc(e.age)}` : '—';
-          return `
-            <tr>
-              <td class="rank-cell">#${fmt.format(e.position)}${boost}</td>
-              <td>
-                <div class="person-name">${esc(e.name)}</div>
-                <div class="person-email">${esc(e.email)}</div>
-              </td>
-              <td style="white-space:nowrap;">
-                <div class="person-name">${countryText}</div>
-                <div class="person-email">${ageText}</div>
-              </td>
-              <td class="goal-cell">${goal}</td>
-              <td>
-                <span class="mono">${esc(e.code)}</span>
-                ${refBy}
-              </td>
-              <td>
-                <div>${fmt.format(e.referralsCount)} referrals · ${fmt.format(e.linkClicks)} clicks</div>
-                <div class="person-email">${fmt.format(e.sharesCount)} share actions</div>
-              </td>
-              <td style="white-space:nowrap;color:#52525b;">${esc(formatDate(e.createdAt))}</td>
-            </tr>
-          `;
-        })
-        .join('');
+      const rows = list.map((e) => {
+        const tr = document.createElement('tr');
+
+        const tdRank = document.createElement('td');
+        tdRank.className = 'rank-cell';
+        tdRank.textContent = '#' + fmt.format(e.position);
+        if (e.boostSpots > 0) {
+          const boost = document.createElement('div');
+          boost.className = 'boost-pill';
+          boost.textContent = `+${fmt.format(e.boostSpots)} spots`;
+          tdRank.appendChild(boost);
+        }
+
+        const tdPerson = document.createElement('td');
+        const divName = document.createElement('div');
+        divName.className = 'person-name';
+        divName.textContent = e.name || '';
+        const divEmail = document.createElement('div');
+        divEmail.className = 'person-email';
+        divEmail.textContent = e.email || '';
+        tdPerson.append(divName, divEmail);
+
+        const tdLoc = document.createElement('td');
+        tdLoc.style.whiteSpace = 'nowrap';
+        const divCountry = document.createElement('div');
+        divCountry.className = 'person-name';
+        if (e.country) {
+          divCountry.textContent = e.country;
+        } else {
+          divCountry.style.color = '#a3a3a3';
+          divCountry.textContent = '—';
+        }
+        const divAge = document.createElement('div');
+        divAge.className = 'person-email';
+        divAge.textContent = e.age !== null && e.age !== undefined ? `Age ${e.age}` : '—';
+        tdLoc.append(divCountry, divAge);
+
+        const tdGoal = document.createElement('td');
+        tdGoal.className = 'goal-cell';
+        if (e.dream) {
+          tdGoal.textContent = e.dream;
+        } else {
+          const dash = document.createElement('span');
+          dash.style.color = '#a3a3a3';
+          dash.textContent = '—';
+          tdGoal.appendChild(dash);
+        }
+
+        const tdCode = document.createElement('td');
+        const spanCode = document.createElement('span');
+        spanCode.className = 'mono';
+        spanCode.textContent = e.code || '';
+        tdCode.appendChild(spanCode);
+        if (e.referredBy) {
+          const divRef = document.createElement('div');
+          divRef.className = 'person-email';
+          divRef.appendChild(document.createTextNode('via '));
+          const spanRef = document.createElement('span');
+          spanRef.className = 'mono';
+          spanRef.textContent = e.referredBy;
+          divRef.appendChild(spanRef);
+          tdCode.appendChild(divRef);
+        }
+
+        const tdRefs = document.createElement('td');
+        const divCounts = document.createElement('div');
+        divCounts.textContent = `${fmt.format(e.referralsCount)} referrals · ${fmt.format(e.linkClicks)} clicks`;
+        const divShares = document.createElement('div');
+        divShares.className = 'person-email';
+        divShares.textContent = `${fmt.format(e.sharesCount)} share actions`;
+        tdRefs.append(divCounts, divShares);
+
+        const tdDate = document.createElement('td');
+        tdDate.style.whiteSpace = 'nowrap';
+        tdDate.style.color = '#52525b';
+        tdDate.textContent = formatDate(e.createdAt);
+
+        tr.append(tdRank, tdPerson, tdLoc, tdGoal, tdCode, tdRefs, tdDate);
+        return tr;
+      });
+      entriesBody.replaceChildren(...rows);
     }
 
-    async function loadEntries(keyToUse) {
+    async function loadEntries() {
       gateError.classList.remove('visible');
       const res = await fetch('/api/admin/entries', {
-        headers: { 'x-admin-key': keyToUse },
+        credentials: 'same-origin',
       });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Authentication failed');
       }
-      adminKey = keyToUse;
-      sessionStorage.setItem(KEY_STORAGE, adminKey);
+      isUnlocked = true;
       allEntries = Array.isArray(data.entries) ? data.entries : [];
       applyStats(data.stats);
       gateSection.style.display = 'none';
@@ -629,8 +676,20 @@
       ev.preventDefault();
       const key = adminKeyInput.value.trim();
       if (!key) return;
+      gateError.classList.remove('visible');
       try {
-        await loadEntries(key);
+        const loginRes = await fetch('/api/admin/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ key }),
+        });
+        const loginData = await loginRes.json();
+        if (!loginRes.ok) {
+          throw new Error(loginData.error || 'Authentication failed');
+        }
+        adminKeyInput.value = '';
+        await loadEntries();
       } catch (err) {
         gateError.textContent = err.message;
         gateError.classList.add('visible');
@@ -645,18 +704,30 @@
     });
 
     refreshBtn.addEventListener('click', () => {
-      if (adminKey) loadEntries(adminKey).catch(() => {});
+      if (isUnlocked) loadEntries().catch(() => {});
     });
 
-    exportBtn.addEventListener('click', () => {
-      if (!adminKey) return;
-      window.location.href = `/api/admin/export.csv?key=${encodeURIComponent(adminKey)}`;
+    exportBtn.addEventListener('click', async () => {
+      if (!isUnlocked) return;
+      try {
+        const res = await fetch('/api/admin/export.csv', { credentials: 'same-origin' });
+        if (!res.ok) return;
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'dove-waitlist-registrations.csv';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      } catch {}
     });
 
-    lockBtn.addEventListener('click', () => {
-      adminKey = '';
-      sessionStorage.removeItem(KEY_STORAGE);
+    lockBtn.addEventListener('click', async () => {
+      isUnlocked = false;
       adminKeyInput.value = '';
+      await fetch('/api/admin/logout', { method: 'POST', credentials: 'same-origin' }).catch(() => {});
       dashSection.classList.remove('visible');
       gateSection.style.display = 'flex';
     });
@@ -670,12 +741,8 @@
       } catch {}
     });
 
-    if (adminKey) {
-      loadEntries(adminKey).catch(() => {
-        sessionStorage.removeItem(KEY_STORAGE);
-        adminKey = '';
-      });
-    }
+    // Resume existing HttpOnly admin session cookie if still valid
+    loadEntries().catch(() => {});
   </script>
 </body>
 </html>

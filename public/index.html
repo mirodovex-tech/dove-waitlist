@@ -1197,8 +1197,16 @@
       (function () {
         const SESSION_KEY = 'dove.waitlist.sessionId';
         const MY_CODE_KEY = 'dove.waitlist.myCode';
-        const MY_EMAIL_KEY = 'dove.waitlist.myEmail';
+        const MY_TOKEN_KEY = 'dove.waitlist.memberToken';
         const REF_PARAM_KEY = 'dove.waitlist.referredBy';
+
+        function getMemberToken() {
+          try {
+            return localStorage.getItem(MY_TOKEN_KEY) || '';
+          } catch {
+            return '';
+          }
+        }
 
         function getSessionId() {
           try {
@@ -1275,12 +1283,13 @@
           return code ? base + '?ref=' + encodeURIComponent(code) : base;
         }
 
-        function renderMyEntry(entry) {
+        function renderMyEntry(entry, memberToken) {
           myEntry = entry;
           if (!entry) return;
           try {
-            localStorage.setItem(MY_CODE_KEY, entry.code);
-            localStorage.setItem(MY_EMAIL_KEY, entry.email);
+            if (entry.code) localStorage.setItem(MY_CODE_KEY, entry.code);
+            if (memberToken) localStorage.setItem(MY_TOKEN_KEY, memberToken);
+            localStorage.removeItem('dove.waitlist.myEmail');
           } catch {}
 
           els.rankPosition.textContent = '#' + fmtNum(entry.position);
@@ -1305,16 +1314,13 @@
         }
 
         async function loadMyEntry() {
-          let code = '';
-          let email = '';
+          const token = getMemberToken();
           try {
-            code = localStorage.getItem(MY_CODE_KEY) || '';
-            email = localStorage.getItem(MY_EMAIL_KEY) || '';
-          } catch {}
-          if (!code && !email) return;
-          try {
-            const q = code ? 'code=' + encodeURIComponent(code) : 'email=' + encodeURIComponent(email);
-            const res = await fetch('/api/waitlist/me?' + q);
+            const headers = token ? { 'x-waitlist-token': token } : {};
+            const res = await fetch('/api/waitlist/me', {
+              credentials: 'same-origin',
+              headers,
+            });
             if (res.ok) {
               const data = await res.json();
               if (data.entry) renderMyEntry(data.entry);
@@ -1374,9 +1380,13 @@
           els.joinSubmitBtn.querySelector('span').textContent = 'Joining...';
 
           try {
+            const token = getMemberToken();
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['x-waitlist-token'] = token;
             const res = await fetch('/api/waitlist/join', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              headers,
               body: JSON.stringify({
                 name,
                 email,
@@ -1394,14 +1404,23 @@
             }
 
             if (data.stats) applyStats(data.stats);
-            if (data.entry) renderMyEntry(data.entry);
+            if (data.entry) renderMyEntry(data.entry, data.memberToken);
 
             els.formFeedback.className = 'form-feedback success';
-            els.formFeedback.innerHTML =
-              (data.alreadyJoined ? 'Welcome back! ' : 'You are on the list! ') +
-              'Your live position is <strong>#' +
-              fmtNum(data.entry.position) +
-              '</strong>. <a href="#share" style="text-decoration:underline;font-weight:600;">Share below to move up</a>.';
+            els.formFeedback.textContent = '';
+            const prefix = document.createTextNode(
+              (data.alreadyJoined ? 'Welcome back! ' : 'You are on the list! ') + 'Your live position is ',
+            );
+            const strongPos = document.createElement('strong');
+            strongPos.textContent = '#' + fmtNum(data.entry.position);
+            const dotSpace = document.createTextNode('. ');
+            const shareLinkEl = document.createElement('a');
+            shareLinkEl.href = '#share';
+            shareLinkEl.style.textDecoration = 'underline';
+            shareLinkEl.style.fontWeight = '600';
+            shareLinkEl.textContent = 'Share below to move up';
+            const endDot = document.createTextNode('.');
+            els.formFeedback.append(prefix, strongPos, dotSpace, shareLinkEl, endDot);
           } catch {
             els.formFeedback.className = 'form-feedback error';
             els.formFeedback.textContent = 'Network error. Please try again.';
@@ -1419,9 +1438,13 @@
             return false;
           }
           try {
+            const token = getMemberToken();
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers['x-waitlist-token'] = token;
             const res = await fetch('/api/waitlist/share', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              credentials: 'same-origin',
+              headers,
               body: JSON.stringify({ code: myEntry.code, channel }),
             });
             if (res.ok) {
