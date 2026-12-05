@@ -11,6 +11,62 @@ const HOST = process.env.HOST || '0.0.0.0';
 const BASE_WAITLIST_COUNT = 5676;
 const ADMIN_KEY = (process.env.ADMIN_KEY || '').trim();
 const DATABASE_URL = (process.env.DATABASE_URL || '').trim();
+const DEFAULT_PUBLIC_URL = 'https://dove-waitlist-79zsy.sevalla.app';
+const CONFIGURED_PUBLIC_URL = (process.env.PUBLIC_URL || '').trim().replace(/\/+$/, '');
+const RAW_GOOGLE_VERIFICATION = (process.env.GOOGLE_SITE_VERIFICATION || '').trim();
+const GOOGLE_VERIFICATION_FILE = (process.env.GOOGLE_SITE_VERIFICATION_FILE || '').trim();
+
+function extractGoogleMetaToken(raw) {
+  if (!raw) return '';
+  const match = raw.match(/content=["']([^"']+)["']/i);
+  if (match?.[1]) return match[1].trim();
+  if (/^google[a-z0-9]+\.html$/i.test(raw)) return '';
+  return raw;
+}
+
+function resolveGoogleHtmlFilename() {
+  if (GOOGLE_VERIFICATION_FILE) {
+    return GOOGLE_VERIFICATION_FILE.replace(/^\/+/, '');
+  }
+  if (/^google[a-z0-9]+\.html$/i.test(RAW_GOOGLE_VERIFICATION)) {
+    return RAW_GOOGLE_VERIFICATION;
+  }
+  return '';
+}
+
+const GOOGLE_SITE_VERIFICATION_TOKEN = extractGoogleMetaToken(RAW_GOOGLE_VERIFICATION);
+const GOOGLE_SITE_VERIFICATION_HTML = resolveGoogleHtmlFilename();
+
+function escapeHtmlAttr(value) {
+  return String(value)
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
+function resolvePublicOrigin(req) {
+  if (CONFIGURED_PUBLIC_URL) return CONFIGURED_PUBLIC_URL;
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  if (host && !host.startsWith('127.0.0.1') && !host.startsWith('localhost')) {
+    const proto = String(req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+    return `${proto}://${host}`.replace(/\/+$/, '');
+  }
+  return DEFAULT_PUBLIC_URL;
+}
+
+function renderIndexHtml(origin) {
+  const indexPath = join(PUBLIC_DIR, 'index.html');
+  let html = readFileSync(indexPath, 'utf8');
+  const metaTag = GOOGLE_SITE_VERIFICATION_TOKEN
+    ? `<meta name="google-site-verification" content="${escapeHtmlAttr(GOOGLE_SITE_VERIFICATION_TOKEN)}" />`
+    : '';
+  html = html.replace('<!-- GOOGLE_SITE_VERIFICATION_META -->', metaTag);
+  if (origin && origin !== DEFAULT_PUBLIC_URL) {
+    html = html.replaceAll(DEFAULT_PUBLIC_URL, origin);
+  }
+  return html;
+}
 
 const ROOT_DIR = resolve(import.meta.dirname ?? process.cwd());
 const PUBLIC_DIR = join(ROOT_DIR, 'public');
@@ -28,6 +84,8 @@ const MIME_TYPES = {
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
   '.svg': 'image/svg+xml',
+  '.xml': 'application/xml; charset=utf-8',
+  '.txt': 'text/plain; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.ico': 'image/x-icon',
 };
@@ -483,6 +541,60 @@ async function dbSaveShare(entry) {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
+  const publicOrigin = resolvePublicOrigin(req);
+
+  if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/robots.txt') {
+    const robots = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /admin',
+      'Disallow: /api/',
+      '',
+      `Sitemap: ${publicOrigin}/sitemap.xml`,
+      '',
+    ].join('\n');
+    res.writeHead(200, {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end(robots);
+  }
+
+  if ((req.method === 'GET' || req.method === 'HEAD') && pathname === '/sitemap.xml') {
+    const lastMod = new Date().toISOString().slice(0, 10);
+    const sitemap = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      '  <url>',
+      `    <loc>${escapeHtmlAttr(publicOrigin)}/</loc>`,
+      `    <lastmod>${lastMod}</lastmod>`,
+      '    <changefreq>daily</changefreq>',
+      '    <priority>1.0</priority>',
+      '  </url>',
+      '</urlset>',
+      '',
+    ].join('\n');
+    res.writeHead(200, {
+      'Content-Type': 'application/xml; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600',
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end(sitemap);
+  }
+
+  if (
+    (req.method === 'GET' || req.method === 'HEAD') &&
+    GOOGLE_SITE_VERIFICATION_HTML &&
+    pathname === `/${GOOGLE_SITE_VERIFICATION_HTML}`
+  ) {
+    res.writeHead(200, {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Cache-Control': 'no-cache',
+    });
+    if (req.method === 'HEAD') return res.end();
+    return res.end(`google-site-verification: ${GOOGLE_SITE_VERIFICATION_HTML}`);
+  }
 
   if (req.method === 'GET' && pathname === '/health') {
     return sendJson(res, 200, { status: 'ok', ...getStatsSnapshot() });
@@ -770,28 +882,45 @@ const server = createServer(async (req, res) => {
 
   // Static files
   if (req.method === 'GET' || req.method === 'HEAD') {
+    if (pathname === '/' || pathname === '/index.html') {
+      const indexPath = join(PUBLIC_DIR, 'index.html');
+      if (existsSync(indexPath)) {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-cache',
+          'X-Robots-Tag': 'index, follow',
+        });
+        if (req.method === 'HEAD') return res.end();
+        return res.end(renderIndexHtml(publicOrigin));
+      }
+    }
+
     const cleanRel =
-      pathname === '/'
-        ? '/index.html'
-        : pathname === '/admin' || pathname === '/admin/'
-          ? '/admin.html'
-          : pathname;
+      pathname === '/admin' || pathname === '/admin/' ? '/admin.html' : pathname;
     const candidate = resolve(join(PUBLIC_DIR, cleanRel));
     if (candidate.startsWith(PUBLIC_DIR) && existsSync(candidate)) {
       const ext = extname(candidate).toLowerCase();
-      res.writeHead(200, {
+      const headers = {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
         'Cache-Control': ext === '.html' ? 'no-cache' : 'public, max-age=86400',
-      });
+      };
+      if (cleanRel === '/admin.html') {
+        headers['X-Robots-Tag'] = 'noindex, nofollow';
+      }
+      res.writeHead(200, headers);
       if (req.method === 'HEAD') return res.end();
       return res.end(readFileSync(candidate));
     }
 
     const indexPath = join(PUBLIC_DIR, 'index.html');
     if (existsSync(indexPath)) {
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-cache',
+        'X-Robots-Tag': 'index, follow',
+      });
       if (req.method === 'HEAD') return res.end();
-      return res.end(readFileSync(indexPath));
+      return res.end(renderIndexHtml(publicOrigin));
     }
   }
 
