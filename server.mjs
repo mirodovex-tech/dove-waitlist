@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { extname, join, resolve } from 'node:path';
 import {
   createCipheriv,
@@ -284,9 +284,10 @@ function securityHeaders(req, extra = {}) {
 const rateBuckets = new Map();
 
 function getClientIp(req) {
-  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  const cfIp = String(req.headers['cf-connecting-ip'] || '').trim();
   const realIp = String(req.headers['x-real-ip'] || '').trim();
-  return forwarded || realIp || req.socket?.remoteAddress || 'unknown';
+  const forwarded = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+  return cfIp || realIp || forwarded || req.socket?.remoteAddress || 'unknown';
 }
 
 function checkRateLimit(bucketKey, maxRequests, windowMs) {
@@ -1445,7 +1446,11 @@ const server = createServer(async (req, res) => {
     const cleanRel =
       pathname === '/admin' || pathname === '/admin/' ? '/admin.html' : pathname;
     const candidate = resolve(join(PUBLIC_DIR, cleanRel));
-    if (candidate.startsWith(PUBLIC_DIR + '/') && existsSync(candidate)) {
+    if (
+      candidate.startsWith(PUBLIC_DIR + '/') &&
+      existsSync(candidate) &&
+      statSync(candidate).isFile()
+    ) {
       const ext = extname(candidate).toLowerCase();
       const headers = securityHeaders(req, {
         'Content-Type': MIME_TYPES[ext] || 'application/octet-stream',
